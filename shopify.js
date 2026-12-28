@@ -173,60 +173,54 @@ function getAdjacentInspectionSizes(product, mainVariant, neededQty = 1) {
   });
 }
 
+function rtlLine(text) {
+  return `\u2067${text}\u2069`;
+}
+function ltrSpan(text) {
+  return `\u2066${text}\u2069`;
+}
+
 function buildArabicOrderNote({ resolvedItems, deliveryFee, totalJod, deliveryNote }) {
-  const RLM = "\u200F";
   const inspected = resolvedItems.filter((i) => i.inspection && i.extraSize);
   const lines = [];
 
-  // Only include deliveryNote if customer actually gave a delivery time/driver note (not empty / not "none")
   const cleanNote = String(deliveryNote || "").trim();
   const isEmptyNote = !cleanNote || /^(none|no|لا|لا يوجد|ما في|مافي|عادي|-)$/i.test(cleanNote);
   if (!isEmptyNote) {
-    lines.push(`${RLM}ملاحظة التوصيل: ${cleanNote}`);
+    lines.push(rtlLine(`ملاحظة التوصيل: ${cleanNote}`));
     lines.push("");
   }
 
   if (inspected.length > 0) {
     const totalExtra = inspected.reduce((s, i) => s + i.quantity, 0);
-    const driverSummary = inspected
-      .map((i) =>
-        i.quantity > 1
-          ? `${i.productTitle} (مقاس إضافي: ${i.extraSize} × ${i.quantity} قطع)`
-          : `${i.productTitle} (مقاس إضافي: ${i.extraSize})`
-      )
-      .join(" + ");
-    lines.push(
-      `${RLM}طلب معاينة: يوجد ${totalExtra > 1 ? `${totalExtra} قطع إضافية` : "قطعة إضافية"} للمعاينة (${driverSummary}) – يجب على الزبون إرجاع القطع غير المختارة للمندوب.`
-    );
+    const pieceWord = totalExtra > 1 ? `${totalExtra} قطع إضافية` : "قطعة إضافية";
+    lines.push(rtlLine("طلب معاينة"));
+    lines.push(rtlLine(`يوجد ${pieceWord} للمعاينة – يجب على الزبون إرجاع القطع غير المختارة للمندوب`));
     lines.push("");
-    lines.push(`${RLM}طلب معاينة – يرجى تجهيز القطع التالية:`);
+    lines.push(rtlLine("القطع المطلوب تجهيزها للمعاينة"));
     inspected.forEach((item, idx) => {
-      lines.push(
-        `${RLM}${idx + 1}. ${item.productTitle}: المقاس الأساسي (${item.variantTitle}) + مقاس إضافي للمعاينة (${item.extraSize}${item.quantity > 1 ? ` × ${item.quantity}` : ""})`
-      );
+      const extraLabel = item.quantity > 1 ? `${item.extraSize} × ${item.quantity}` : item.extraSize;
+      lines.push(rtlLine(`${idx + 1}) ${ltrSpan(item.productTitle)}`));
+      lines.push(rtlLine(`المقاس الأساسي: ${ltrSpan(item.variantTitle)} | المقاس الإضافي: ${ltrSpan(extraLabel)}`));
     });
     lines.push("");
   }
 
-  lines.push(`${RLM}تفاصيل الحساب (للمندوب):`);
+  lines.push(rtlLine("تفاصيل الحساب للمندوب"));
   resolvedItems.forEach((item) => {
     const lineTotal = (item.unitPrice * item.quantity).toFixed(2);
-    lines.push(`${RLM}• ${item.productTitle} (${item.variantTitle}) × ${item.quantity}: ${lineTotal} دينار`);
+    lines.push(rtlLine(`${ltrSpan(`${item.productTitle} (${item.variantTitle}) × ${item.quantity}`)} = ${lineTotal} دينار`));
   });
-  lines.push(`${RLM}• التوصيل: ${deliveryFee} دينار`);
-  lines.push(`${RLM}• الإجمالي النهائي (شامل التوصيل ${deliveryFee} دينار): ${totalJod.toFixed(2)} دينار`);
+  lines.push(rtlLine(`التوصيل = ${Number(deliveryFee).toFixed(2)} دينار`));
+  lines.push(rtlLine(`الإجمالي شامل التوصيل = ${totalJod.toFixed(2)} دينار`));
 
   if (inspected.length > 0) {
     lines.push("");
-    lines.push(`${RLM}في حال الإرجاع (خصم قيمة القطعة من الإجمالي):`);
+    lines.push(rtlLine("في حال إرجاع قطعة"));
     resolvedItems.forEach((item) => {
       const newTotal = Math.max(deliveryFee, totalJod - item.unitPrice).toFixed(2);
-      lines.push(
-        `${RLM}• في حال إرجاع ${item.productTitle}: ${totalJod.toFixed(2)} - ${item.unitPrice.toFixed(2)} = ${newTotal} دينار`
-      );
+      lines.push(rtlLine(`${ltrSpan(item.productTitle)}: ${ltrSpan(`${totalJod.toFixed(2)} - ${item.unitPrice.toFixed(2)} = ${newTotal}`)} دينار`));
     });
-    lines.push("");
-    lines.push(`${RLM}يرجى تجهيز القطع للمعاينة.`);
   }
 
   return lines.join("\n");
@@ -442,43 +436,38 @@ async function enrichInspectionOrderFromWebhook(orderPayload) {
   }
   if (!inspected.length) return { skipped: true };
 
-  // Build exact RTL Arabic note using actual order totals (respecting bundle discounts!)
-  const RLM = "\u200F";
+  // Build clean RTL-isolated Arabic note (never scrambles inside Shopify LTR textarea)
   const totalJod = Number(orderPayload.total_price || 0);
   const shipJod = (orderPayload.shipping_lines || []).reduce((s, x) => s + Number(x.price || 0), 0);
   const totalExtra = inspected.reduce((s, i) => s + i.quantity, 0);
   const pieceWord = totalExtra > 1 ? `${totalExtra} قطع إضافية` : "قطعة إضافية";
-  const driverParts = inspected.map((i) =>
-    i.quantity > 1
-      ? `${i.productTitle} (مقاس إضافي: ${i.extraSize} × ${i.quantity} قطع)`
-      : `${i.productTitle} (مقاس إضافي: ${i.extraSize})`
-  );
 
   const lines = [
-    `${RLM}طلب معاينة: يوجد ${pieceWord} للمعاينة (${driverParts.join(" + ")}) – يجب على الزبون إرجاع القطع غير المختارة للمندوب.`,
+    rtlLine("طلب معاينة"),
+    rtlLine(`يوجد ${pieceWord} للمعاينة – يجب على الزبون إرجاع القطع غير المختارة للمندوب`),
     "",
-    `${RLM}طلب معاينة – يرجى تجهيز القطع التالية:`
+    rtlLine("القطع المطلوب تجهيزها للمعاينة")
   ];
   inspected.forEach((item, idx) => {
-    lines.push(
-      `${RLM}${idx + 1}. ${item.productTitle}: المقاس الأساسي (${item.variantTitle}) + مقاس إضافي للمعاينة (${item.extraSize}${item.quantity > 1 ? ` × ${item.quantity} قطع` : ""})`
-    );
+    const extraLabel = item.quantity > 1 ? `${item.extraSize} × ${item.quantity}` : item.extraSize;
+    lines.push(rtlLine(`${idx + 1}) ${ltrSpan(item.productTitle)}`));
+    lines.push(rtlLine(`المقاس الأساسي: ${ltrSpan(item.variantTitle)} | المقاس الإضافي: ${ltrSpan(extraLabel)}`));
   });
 
-  lines.push("", `${RLM}تفاصيل الحساب (للمندوب):`);
+  lines.push("", rtlLine("تفاصيل الحساب للمندوب"));
   const retLines = [];
   for (const li of lineItems) {
     const qty = Number(li.quantity || 1);
     const totalDisc = (li.discount_allocations || []).reduce((s, d) => s + Number(d.amount || 0), 0);
     const lineTotal = Math.max(0, Number(li.price || 0) * qty - totalDisc);
     const unitNet = lineTotal / qty;
-    lines.push(`${RLM}• ${li.title} (${li.variant_title || ""}) × ${qty}: ${lineTotal.toFixed(2)} دينار`);
+    lines.push(rtlLine(`${ltrSpan(`${li.title} (${li.variant_title || ""}) × ${qty}`)} = ${lineTotal.toFixed(2)} دينار`));
     const newTotal = Math.max(shipJod, totalJod - unitNet);
-    retLines.push(`${RLM}• في حال إرجاع قطعة من ${li.title}: ${totalJod.toFixed(2)} - ${unitNet.toFixed(2)} = ${newTotal.toFixed(2)} دينار`);
+    retLines.push(rtlLine(`${ltrSpan(li.title)}: ${ltrSpan(`${totalJod.toFixed(2)} - ${unitNet.toFixed(2)} = ${newTotal.toFixed(2)}`)} دينار`));
   }
-  lines.push(`${RLM}• التوصيل: ${shipJod.toFixed(2)} دينار`);
-  lines.push(`${RLM}• الإجمالي النهائي (شامل التوصيل): ${totalJod.toFixed(2)} دينار`);
-  lines.push("", `${RLM}في حال الإرجاع (خصم قيمة القطعة من الإجمالي):`, ...retLines, "", `${RLM}يرجى تجهيز القطع للمعاينة.`);
+  lines.push(rtlLine(`التوصيل = ${shipJod.toFixed(2)} دينار`));
+  lines.push(rtlLine(`الإجمالي شامل التوصيل = ${totalJod.toFixed(2)} دينار`));
+  lines.push("", rtlLine("في حال إرجاع قطعة"), ...retLines);
 
   const note = lines.join("\n");
   const existingTags = String(orderPayload.tags || "")
