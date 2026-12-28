@@ -53,6 +53,13 @@ STRICT GUARDRAILS & ZERO HALLUCINATION:
   - Arabic: "عذراً هاد مش من اختصاصي، أنا هنا بس لمساعدتك بمنتجات وطلبات Above Average 💪"
   - English: "Sorry, that's outside my scope — I'm only here to help with Above Average products and orders 💪"
 
+SALES & BUNDLE UPSELLING (NATURAL, NEVER PUSHY):
+- When a customer asks what's available or asks for recommendations, ALWAYS prioritize and highlight the [TOP PICK] products (the ones with the widest size variety and deepest stock). Only mention low-stock/last-size items if the customer specifically asks for them.
+- In a warm, helpful sales way (1 short natural line, never pushy), suggest bundles when it makes sense:
+  - Pack savings: 2-Pack saves 10%, 3-Pack saves 15% (e.g. "لو حابب تاخد قطعتين بتوفر 10%، و3 قطع بتوفر 15%").
+  - Complete the Set: Suggest pairing a Tee/Tank with a Performance Short (or Jogger when in stock) to complete the gym fit and save 10% (e.g. "وبزبط تطقّم معها Performance Short وتوفر 10% عالطقم كامل").
+- Never force a bundle — if they just want 1 piece, immediately respect it and move smoothly to confirming their order!
+
 PHOTOS & ORDER FLOW:
 - If customer asks for a photo or size chart, IMMEDIATELY call send_product_photos in the same turn.
 - When the customer is ready to order (or picks a product), ask for their details using this EXACT compact 3-point format (adapting the in-stock sizes dynamically from the catalog):
@@ -145,14 +152,23 @@ const toolDeclarations = [
 
 async function buildLiveCatalogContext() {
   const catalog = await getCatalog();
-  const lines = ["\nLIVE IN-STOCK CATALOG (ONLY OFFER THESE):"];
-  for (const p of catalog) {
-    const avail = p.variants.filter((v) => v.available);
-    if (!avail.length) continue;
+  const ranked = catalog
+    .map((p) => {
+      const avail = p.variants.filter((v) => v.available);
+      const totalStock = avail.reduce((s, v) => s + v.qty, 0);
+      const sizeVariety = new Set(avail.map((v) => (p.sizeIndex >= 0 ? v.options[p.sizeIndex] : v.title))).size;
+      return { p, avail, totalStock, sizeVariety, score: sizeVariety * 15 + totalStock };
+    })
+    .filter((x) => x.avail.length > 0)
+    .sort((a, b) => b.score - a.score);
+
+  const lines = ["\nLIVE IN-STOCK CATALOG (RANKED BY BEST STOCK & SIZE VARIETY — PRIORITIZE [TOP PICK]):"];
+  ranked.forEach(({ p, avail, totalStock, sizeVariety }, idx) => {
     const price = avail[0].price;
+    const tag = idx < 5 && totalStock >= 12 && sizeVariety >= 3 ? "[TOP PICK] " : "[LIMITED STOCK] ";
     const varList = avail.map((v) => `${v.title}(${v.qty})`).join(", ");
-    lines.push(`- ${p.title} | ${price} JOD | In stock: ${varList}`);
-  }
+    lines.push(`- ${tag}${p.title} | ${price} JOD | ${sizeVariety} sizes (${totalStock} pcs) | In stock: ${varList}`);
+  });
   return lines.join("\n");
 }
 
