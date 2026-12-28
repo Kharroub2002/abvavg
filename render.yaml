@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: abvavg-omar-bot
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: SHOPIFY_STORE_DOMAIN
+        value: pya6qg-ut.myshopify.com
+      - key: SHOPIFY_CLIENT_ID
+        value: 19cc1321ec4e093b4a36a56f7f1e934b
+      - key: SHOPIFY_CLIENT_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: DELIVERY_FEE_JOD
+        value: "3"
+      - key: FREE_DELIVERY_THRESHOLD_JOD
+        value: "35"
+      - key: MAX_INSPECTION_PIECES
+        value: "3"
+      - key: MAX_MONTHLY_BUDGET_USD
+        value: "10"
+      - key: ALERT_EMAIL_TO
+        value: kharoub40@gmail.com
+      - key: SMTP_USER
+        value: kharoub40@gmail.com
+      - key: SMTP_PASS
+        sync: false
+      - key: META_VERIFY_TOKEN
+        value: abvavg_verify_2026
+      - key: META_PAGE_ACCESS_TOKEN
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: IG_BUSINESS_ACCOUNT_ID
+        sync: false

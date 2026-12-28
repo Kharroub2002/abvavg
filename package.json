@@ -1,0 +1,16 @@
+{
+  "name": "above-average-ig-shopify-bot",
+  "version": "1.0.0",
+  "description": "Free-tier Instagram DM AI Sales & Order Bot for Above Average (abvavgwear.com) synced with Shopify + LogesTechs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test-chat": "node test-chat.js"
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "nodemailer": "^11.4.1"
+  }
+}
