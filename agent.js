@@ -12,8 +12,7 @@ const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 const FALLBACK_MODELS = [
   process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite",
-  "gemini-flash-lite-latest",
-  "gemini-3.5-flash"
+  "gemini-flash-lite-latest"
 ].filter((v, i, arr) => v && arr.indexOf(v) === i);
 
 const sessions = new Map();

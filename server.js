@@ -45,6 +45,19 @@ function verifyMetaSignature(req) {
   }
 }
 
+async function sendInstagramTyping(recipientId, on = true) {
+  const igId = process.env.IG_BUSINESS_ACCOUNT_ID || "me";
+  const token = process.env.META_PAGE_ACCESS_TOKEN;
+  if (!token) return;
+  try {
+    await fetch(`https://graph.facebook.com/v21.0/${igId}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ recipient: { id: recipientId }, sender_action: on ? "typing_on" : "typing_off" })
+    });
+  } catch (_) {}
+}
+
 async function sendInstagramImage(recipientId, imageUrl) {
   const igId = process.env.IG_BUSINESS_ACCOUNT_ID || "me";
   const token = process.env.META_PAGE_ACCESS_TOKEN;
@@ -274,10 +287,12 @@ app.post("/webhook", async (req, res) => {
         if (!senderId || !text) continue;
 
         console.log(`[IG DM] From ${senderId}: ${text}`);
+        await sendInstagramTyping(senderId, true);
         const { text: replyText, images } = await handleCustomerMessage(senderId, text);
         for (const imgUrl of images) {
           await sendInstagramImage(senderId, imgUrl);
         }
+        await sendInstagramTyping(senderId, false);
         console.log(`[IG BOT] To ${senderId}: ${replyText}`);
         await sendInstagramReply(senderId, replyText);
       }
