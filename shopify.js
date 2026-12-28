@@ -422,10 +422,89 @@ async function createInstagramCODOrder({ customerName, phone, email, city, addre
   };
 }
 
+async function enrichInspectionOrderFromWebhook(orderPayload) {
+  const lineItems = orderPayload.line_items || [];
+  const inspected = [];
+  for (const li of lineItems) {
+    const props = {};
+    (li.properties || []).forEach((p) => { props[p.name] = p.value; });
+    if (props["طلب معاينة"] === "نعم" && props["مقاس إضافي للمعاينة"]) {
+      const extraQty = Math.max(1, Number(props["كمية المعاينة الإضافية"] || li.quantity || 1));
+      inspected.push({
+        productTitle: li.title,
+        variantTitle: li.variant_title || "",
+        unitPrice: Number(li.price || 0),
+        quantity: extraQty,
+        inspection: true,
+        extraSize: props["مقاس إضافي للمعاينة"]
+      });
+    }
+  }
+  if (!inspected.length) return { skipped: true };
+
+  // Build exact RTL Arabic note using actual order totals (respecting bundle discounts!)
+  const RLM = "\u200F";
+  const totalJod = Number(orderPayload.total_price || 0);
+  const shipJod = (orderPayload.shipping_lines || []).reduce((s, x) => s + Number(x.price || 0), 0);
+  const totalExtra = inspected.reduce((s, i) => s + i.quantity, 0);
+  const pieceWord = totalExtra > 1 ? `${totalExtra} قطع إضافية` : "قطعة إضافية";
+  const driverParts = inspected.map((i) =>
+    i.quantity > 1
+      ? `${i.productTitle} (مقاس إضافي: ${i.extraSize} × ${i.quantity} قطع)`
+      : `${i.productTitle} (مقاس إضافي: ${i.extraSize})`
+  );
+
+  const lines = [
+    `${RLM}طلب معاينة: يوجد ${pieceWord} للمعاينة (${driverParts.join(" + ")}) – يجب على الزبون إرجاع القطع غير المختارة للمندوب.`,
+    "",
+    `${RLM}طلب معاينة – يرجى تجهيز القطع التالية:`
+  ];
+  inspected.forEach((item, idx) => {
+    lines.push(
+      `${RLM}${idx + 1}. ${item.productTitle}: المقاس الأساسي (${item.variantTitle}) + مقاس إضافي للمعاينة (${item.extraSize}${item.quantity > 1 ? ` × ${item.quantity} قطع` : ""})`
+    );
+  });
+
+  lines.push("", `${RLM}تفاصيل الحساب (للمندوب):`);
+  const retLines = [];
+  for (const li of lineItems) {
+    const qty = Number(li.quantity || 1);
+    const totalDisc = (li.discount_allocations || []).reduce((s, d) => s + Number(d.amount || 0), 0);
+    const lineTotal = Math.max(0, Number(li.price || 0) * qty - totalDisc);
+    const unitNet = lineTotal / qty;
+    lines.push(`${RLM}• ${li.title} (${li.variant_title || ""}) × ${qty}: ${lineTotal.toFixed(2)} دينار`);
+    const newTotal = Math.max(shipJod, totalJod - unitNet);
+    retLines.push(`${RLM}• في حال إرجاع قطعة من ${li.title}: ${totalJod.toFixed(2)} - ${unitNet.toFixed(2)} = ${newTotal.toFixed(2)} دينار`);
+  }
+  lines.push(`${RLM}• التوصيل: ${shipJod.toFixed(2)} دينار`);
+  lines.push(`${RLM}• الإجمالي النهائي (شامل التوصيل): ${totalJod.toFixed(2)} دينار`);
+  lines.push("", `${RLM}في حال الإرجاع (خصم قيمة القطعة من الإجمالي):`, ...retLines, "", `${RLM}يرجى تجهيز القطع للمعاينة.`);
+
+  const note = lines.join("\n");
+  const existingTags = String(orderPayload.tags || "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const newTags = [...new Set([...existingTags, "طلب معاينة", "INSPECTION-HOLD"])];
+
+  const gid = orderPayload.admin_graphql_api_id || `gid://shopify/Order/${orderPayload.id}`;
+  await shopifyGraphQL(
+    `mutation orderUpdate($input: OrderInput!) {
+      orderUpdate(input: $input) {
+        order { id name }
+        userErrors { field message }
+      }
+    }`,
+    { input: { id: gid, note, tags: newTags } }
+  );
+  return { updated: true, orderName: orderPayload.name };
+}
+
 module.exports = {
   getCatalog,
   findProduct,
   findVariant,
   getAdjacentInspectionSizes,
-  createInstagramCODOrder
+  createInstagramCODOrder,
+  enrichInspectionOrderFromWebhook
 };

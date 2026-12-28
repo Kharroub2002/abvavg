@@ -3,6 +3,7 @@ const crypto = require("crypto");
 const express = require("express");
 const { handleCustomerMessage } = require("./agent");
 const { loadState, getMaxBudgetUsd } = require("./budget");
+const { enrichInspectionOrderFromWebhook } = require("./shopify");
 
 const app = express();
 
@@ -89,6 +90,29 @@ async function sendInstagramReply(recipientId, text) {
 
 app.get("/health", (_req, res) => {
   res.json({ ok: true, store: process.env.SHOPIFY_STORE_DOMAIN });
+});
+
+// Shopify ORDERS_CREATE webhook: auto-writes RTL Arabic Inspection Note + tags on EVERY website inspection order
+app.post("/shopify/order-created", async (req, res) => {
+  const hmac = req.headers["x-shopify-hmac-sha256"];
+  const secret = process.env.SHOPIFY_CLIENT_SECRET;
+  if (secret && hmac) {
+    const digest = crypto.createHmac("sha256", secret).update(req.rawBody).digest("base64");
+    try {
+      if (!crypto.timingSafeEqual(Buffer.from(hmac), Buffer.from(digest))) {
+        return res.sendStatus(401);
+      }
+    } catch {
+      return res.sendStatus(401);
+    }
+  }
+  res.sendStatus(200);
+  try {
+    const result = await enrichInspectionOrderFromWebhook(req.body || {});
+    if (result.updated) console.log(`[Shopify Webhook] Added Arabic inspection note & tags to ${result.orderName}`);
+  } catch (err) {
+    console.error("[Shopify Webhook] Error:", err.message);
+  }
 });
 
 app.get("/api/budget", (_req, res) => {
