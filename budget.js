@@ -112,4 +112,4 @@ async function recordUsage(usageMetadata) {
   return { state, maxUsd };
 }
 
-module.exports = { checkBudgetAllowed, recordUsage, loadState, getMaxBudgetUsd };
+module.exports = { checkBudgetAllowed, recordUsage, loadState, getMaxBudgetUsd, sendAlert };

@@ -2,7 +2,7 @@ require("dotenv").config();
 const crypto = require("crypto");
 const express = require("express");
 const { handleCustomerMessage } = require("./agent");
-const { loadState, getMaxBudgetUsd } = require("./budget");
+const { loadState, getMaxBudgetUsd, sendAlert } = require("./budget");
 const { enrichInspectionOrderFromWebhook } = require("./shopify");
 
 const app = express();
@@ -132,6 +132,32 @@ app.get("/api/budget", (_req, res) => {
   const state = loadState();
   const maxUsd = getMaxBudgetUsd();
   res.json({ ...state, maxBudgetUsd: maxUsd, remainingUsd: Number(Math.max(0, maxUsd - state.estimatedUsd).toFixed(4)) });
+});
+
+app.get("/api/test-email", async (_req, res) => {
+  const state = loadState();
+  const maxUsd = getMaxBudgetUsd();
+  const smtpConfigured = Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+  if (!smtpConfigured) {
+    return res.status(400).json({
+      ok: false,
+      error: "SMTP_PASS is not set on Render yet. Add your 16-char Gmail App Password to SMTP_PASS in Render -> Environment."
+    });
+  }
+  const subject = `Above Average Omar Bot — Live Usage Report (${state.month})`;
+  const body = [
+    `Above Average — Omar AI Bot Usage Summary (${state.month})`,
+    ``,
+    `Messages handled: ${state.requests}`,
+    `Input tokens: ${state.inputTokens.toLocaleString()}`,
+    `Output tokens: ${state.outputTokens.toLocaleString()}`,
+    `Estimated spend: $${state.estimatedUsd.toFixed(4)} / $${maxUsd.toFixed(2)}`,
+    `Remaining under cap: $${Math.max(0, maxUsd - state.estimatedUsd).toFixed(4)}`,
+    ``,
+    `Auto-alerts are active at 80% ($${(maxUsd * 0.8).toFixed(2)}) and 100% hard-stop ($${maxUsd.toFixed(2)}).`
+  ].join("\n");
+  await sendAlert(subject, body);
+  res.json({ ok: true, sentTo: process.env.ALERT_EMAIL_TO || "kharoub40@gmail.com", subject, usage: state });
 });
 
 // Public website chat endpoint (used by the Shopify floating widget on abvavgwear.com)
