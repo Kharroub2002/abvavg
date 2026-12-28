@@ -292,8 +292,8 @@ async function handleCustomerMessage(userId, messageText) {
     .trim();
   history.push({ role: "model", parts: [{ text: replyText }] });
 
-  // Natural human typing pause (1.5–2.2s minimum total response time)
-  const minDelayMs = 1500 + Math.floor(Math.random() * 700);
+  // Subtle human typing pause (0.5–0.8s minimum total response time)
+  const minDelayMs = 500 + Math.floor(Math.random() * 300);
   const elapsed = Date.now() - startedAt;
   if (elapsed < minDelayMs) {
     await new Promise((r) => setTimeout(r, minDelayMs - elapsed));
