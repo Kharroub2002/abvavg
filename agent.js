@@ -244,6 +244,7 @@ async function executeTool(name, args, queuedImages) {
 }
 
 async function handleCustomerMessage(userId, messageText) {
+  const startedAt = Date.now();
   const budget = checkBudgetAllowed();
   if (!budget.allowed) {
     return {
@@ -290,6 +291,13 @@ async function handleCustomerMessage(userId, messageText) {
     .replace(/^#+\s*/gm, "")
     .trim();
   history.push({ role: "model", parts: [{ text: replyText }] });
+
+  // Natural human typing pause (1.5–2.2s minimum total response time)
+  const minDelayMs = 1500 + Math.floor(Math.random() * 700);
+  const elapsed = Date.now() - startedAt;
+  if (elapsed < minDelayMs) {
+    await new Promise((r) => setTimeout(r, minDelayMs - elapsed));
+  }
 
   return { text: replyText, images: [...new Set(queuedImages)] };
 }
