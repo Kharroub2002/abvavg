@@ -1,6 +1,6 @@
 const { GoogleGenAI, Type } = require("@google/genai");
 const { checkBudgetAllowed, recordUsage } = require("./budget");
-const { logChatTurn } = require("./logger");
+const { logChatTurn, logProductSuggestion } = require("./logger");
 const {
   getCatalog,
   findProduct,
@@ -45,6 +45,12 @@ TONE & HUMAN TEXTING STYLE (CRITICAL — NEVER SOUND LIKE AI):
   - English: "Hey! Omar here from Above Average", "Got it!", "Just send me...", "We'll get that locked in for you".
 - Keep replies SHORT (1–3 quick lines), avoid robotic numbered checklists when a normal sentence works better, and use at most 1 emoji (or none).
 - Do NOT use Markdown (**bold**, ### headers) — write plain natural DM text.
+
+- PRODUCT SUGGESTIONS & WISHLIST (NEW):
+  - If a customer asks for an item or color we don't have (e.g., "pink jogger", "olive hoodie"), OR right after wrapping up an order / browsing chat, warmly ask if they'd like to suggest a piece or color for our next drop:
+    - Arabic: "على راسي! ما عنا حالياً، بس لو حابب تقترح قطعة أو لون معين ننزله بالدروب الجاي اكتبلي إياه وبنسجله لفريق التصميم 😍"
+    - English: "We don't have that right now, but would you like to suggest a piece or color for our next drop? I'll pass it straight to our design team 😍"
+  - Whenever a customer shares a product/color idea or request, ALWAYS call log_product_suggestion immediately and thank them warmly!
 
 STRICT GUARDRAILS & ZERO HALLUCINATION:
 - Allow brief greetings ("Hi", "How are you?", "السلام عليكم", "كيفك", "يعطيك العافية").
@@ -115,6 +121,18 @@ const toolDeclarations = [
         quantity: { type: Type.INTEGER }
       },
       required: ["product", "size"]
+    }
+  },
+  {
+    name: "log_product_suggestion",
+    description: "Save a customer's product, color, or style suggestion for future Above Average drops (e.g. 'pink jogger', 'olive hoodie').",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        suggestion: { type: Type.STRING, description: "Short summary of requested piece/color (e.g. 'Pink Jogger')" },
+        customer_note: { type: Type.STRING, description: "Optional extra details from the customer (fit, fabric, size)" }
+      },
+      required: ["suggestion"]
     }
   },
   {
@@ -199,7 +217,7 @@ async function generateWithFallback(contents, systemInstruction) {
   throw lastErr;
 }
 
-async function executeTool(name, args, queuedImages) {
+async function executeTool(name, args, queuedImages, channel = "Website") {
   if (name === "send_product_photos") {
     const catalog = await getCatalog();
     const product = findProduct(catalog, args.product);
@@ -236,6 +254,14 @@ async function executeTool(name, args, queuedImages) {
       price_jod: variant.price,
       allowed_extra_sizes: adjacent
     };
+  }
+
+  if (name === "log_product_suggestion") {
+    return await logProductSuggestion({
+      channel,
+      suggestion: args.suggestion,
+      customerNote: args.customer_note || ""
+    });
   }
 
   if (name === "create_shopify_order") {
@@ -276,7 +302,7 @@ async function handleCustomerMessage(userId, messageText, channel = "Website") {
     for (const call of calls) {
       let result;
       try {
-        result = await executeTool(call.name, call.args || {}, queuedImages);
+        result = await executeTool(call.name, call.args || {}, queuedImages, channel);
       } catch (err) {
         result = { error: err.message };
       }

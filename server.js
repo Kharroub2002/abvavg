@@ -4,7 +4,7 @@ const express = require("express");
 const { handleCustomerMessage } = require("./agent");
 const { loadState, getMaxBudgetUsd, sendAlert } = require("./budget");
 const { enrichInspectionOrderFromWebhook, getCatalog } = require("./shopify");
-const { fetchRecentChatLogs } = require("./logger");
+const { fetchRecentChatLogs, recentSuggestionsMemory } = require("./logger");
 
 const app = express();
 
@@ -169,6 +169,10 @@ app.get("/api/logs", async (req, res) => {
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }
+});
+
+app.get("/api/suggestions", (_req, res) => {
+  res.json({ count: recentSuggestionsMemory.length, suggestions: recentSuggestionsMemory });
 });
 
 // Public website chat endpoint (used by the Shopify floating widget on abvavgwear.com)
