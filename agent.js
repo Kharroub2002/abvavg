@@ -181,7 +181,8 @@ async function generateWithFallback(contents, systemInstruction) {
         config: {
           systemInstruction,
           tools: [{ functionDeclarations: toolDeclarations }],
-          temperature: 0.2
+          temperature: 0.2,
+          maxOutputTokens: 280
         }
       });
     } catch (err) {
@@ -256,7 +257,7 @@ async function handleCustomerMessage(userId, messageText) {
   if (!sessions.has(userId)) sessions.set(userId, []);
   const history = sessions.get(userId);
   history.push({ role: "user", parts: [{ text: messageText }] });
-  while (history.length > 20) history.shift();
+  while (history.length > 12) history.shift();
 
   const systemInstruction = BASE_SYSTEM_INSTRUCTION + (await buildLiveCatalogContext());
   const queuedImages = [];
@@ -291,13 +292,6 @@ async function handleCustomerMessage(userId, messageText) {
     .replace(/^#+\s*/gm, "")
     .trim();
   history.push({ role: "model", parts: [{ text: replyText }] });
-
-  // Subtle human typing pause (0.5–0.8s minimum total response time)
-  const minDelayMs = 500 + Math.floor(Math.random() * 300);
-  const elapsed = Date.now() - startedAt;
-  if (elapsed < minDelayMs) {
-    await new Promise((r) => setTimeout(r, minDelayMs - elapsed));
-  }
 
   return { text: replyText, images: [...new Set(queuedImages)] };
 }

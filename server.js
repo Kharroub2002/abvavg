@@ -3,7 +3,7 @@ const crypto = require("crypto");
 const express = require("express");
 const { handleCustomerMessage } = require("./agent");
 const { loadState, getMaxBudgetUsd, sendAlert } = require("./budget");
-const { enrichInspectionOrderFromWebhook } = require("./shopify");
+const { enrichInspectionOrderFromWebhook, getCatalog } = require("./shopify");
 
 const app = express();
 
@@ -331,4 +331,6 @@ app.post("/webhook", async (req, res) => {
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`Above Average IG-Shopify Bot running on port ${PORT}`);
+  // Pre-warm Shopify token & catalog cache on boot so first customer reply is instant
+  getCatalog(true).catch(() => {});
 });

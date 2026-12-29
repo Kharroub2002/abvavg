@@ -52,7 +52,7 @@ async function shopifyGraphQL(query, variables = {}) {
 }
 
 async function getCatalog(forceRefresh = false) {
-  if (!forceRefresh && cachedCatalog && Date.now() - catalogCachedAt < 60_000) {
+  if (!forceRefresh && cachedCatalog && Date.now() - catalogCachedAt < 300_000) {
     return cachedCatalog;
   }
 
