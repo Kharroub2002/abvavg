@@ -4,6 +4,7 @@ const express = require("express");
 const { handleCustomerMessage } = require("./agent");
 const { loadState, getMaxBudgetUsd, sendAlert } = require("./budget");
 const { enrichInspectionOrderFromWebhook, getCatalog } = require("./shopify");
+const { fetchRecentChatLogs } = require("./logger");
 
 const app = express();
 
@@ -160,13 +161,23 @@ app.get("/api/test-email", async (_req, res) => {
   res.json({ ok: true, sentTo: process.env.ALERT_EMAIL_TO || "kharoub40@gmail.com", subject, usage: state });
 });
 
+app.get("/api/logs", async (req, res) => {
+  try {
+    const limit = Number(req.query.limit || 100);
+    const result = await fetchRecentChatLogs(limit);
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 // Public website chat endpoint (used by the Shopify floating widget on abvavgwear.com)
 app.post("/api/chat", async (req, res) => {
   try {
     const userId = String(req.body.userId || "web-guest");
     const message = String(req.body.message || "").trim();
     if (!message) return res.status(400).json({ error: "Empty message" });
-    const reply = await handleCustomerMessage(userId, message);
+    const reply = await handleCustomerMessage(userId, message, "Website");
     res.json(reply);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -314,7 +325,7 @@ app.post("/webhook", async (req, res) => {
 
         console.log(`[IG DM] From ${senderId}: ${text}`);
         await sendInstagramTyping(senderId, true);
-        const { text: replyText, images } = await handleCustomerMessage(senderId, text);
+        const { text: replyText, images } = await handleCustomerMessage(senderId, text, "Instagram");
         for (const imgUrl of images) {
           await sendInstagramImage(senderId, imgUrl);
         }

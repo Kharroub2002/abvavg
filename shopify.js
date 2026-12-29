@@ -490,6 +490,7 @@ async function enrichInspectionOrderFromWebhook(orderPayload) {
 }
 
 module.exports = {
+  shopifyGraphQL,
   getCatalog,
   findProduct,
   findVariant,

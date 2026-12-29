@@ -1,5 +1,6 @@
 const { GoogleGenAI, Type } = require("@google/genai");
 const { checkBudgetAllowed, recordUsage } = require("./budget");
+const { logChatTurn } = require("./logger");
 const {
   getCatalog,
   findProduct,
@@ -244,7 +245,7 @@ async function executeTool(name, args, queuedImages) {
   return { error: `Unknown tool: ${name}` };
 }
 
-async function handleCustomerMessage(userId, messageText) {
+async function handleCustomerMessage(userId, messageText, channel = "Website") {
   const startedAt = Date.now();
   const budget = checkBudgetAllowed();
   if (!budget.allowed) {
@@ -292,6 +293,9 @@ async function handleCustomerMessage(userId, messageText) {
     .replace(/^#+\s*/gm, "")
     .trim();
   history.push({ role: "model", parts: [{ text: replyText }] });
+
+  // Non-blocking background log to Shopify Metaobjects (Content -> Metaobjects -> Omar Chat Logs)
+  logChatTurn({ channel, sessionId: userId, customerMessage: messageText, omarReply: replyText }).catch(() => {});
 
   return { text: replyText, images: [...new Set(queuedImages)] };
 }
